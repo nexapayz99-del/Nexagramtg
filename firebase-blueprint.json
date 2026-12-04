@@ -1,0 +1,279 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated NEXAGRAM cloud account profile metadata owned strictly by a single user.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID matching the document ID."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User display name (1 to 80 characters)."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Optional Google account email (0 to 200 characters)."
+        },
+        "photoUrl": {
+          "type": "string",
+          "format": "uri",
+          "description": "Optional Google profile photo URL (0 to 500 characters)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation timestamp written by clients via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last modification timestamp written by clients via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "displayName", "createdAt", "updatedAt"]
+    },
+    "CloudVaultItem": {
+      "title": "CloudVaultItem",
+      "description": "Cloud-synced NEXAGRAM Message Vault evidence record with SHA-256 verification hash.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "senderName": {
+          "type": "string",
+          "description": "Archived message sender display name (1 to 120 characters)."
+        },
+        "senderHandle": {
+          "type": "string",
+          "description": "Optional Telegram username handle (0 to 80 characters)."
+        },
+        "senderTelegramId": {
+          "type": "string",
+          "description": "Optional Telegram numeric user ID string (0 to 64 characters)."
+        },
+        "chatTitle": {
+          "type": "string",
+          "description": "Source chat title (1 to 150 characters)."
+        },
+        "messageBody": {
+          "type": "string",
+          "description": "Archived eligible message text (1 to 8000 characters)."
+        },
+        "originalTimestampMillis": {
+          "type": "integer",
+          "description": "Original Telegram message timestamp in epoch milliseconds."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["SCAM_EVIDENCE", "IMPERSONATION", "IMPORTANT", "RECEIPT", "GENERAL"],
+          "description": "Vault classification category."
+        },
+        "sourceType": {
+          "type": "string",
+          "enum": ["PRIVATE_CHAT", "GROUP", "CHANNEL", "MANUAL_CAPTURE"],
+          "description": "Source conversation type."
+        },
+        "evidenceNotes": {
+          "type": "string",
+          "description": "Optional user notes for the evidence report (0 to 2000 characters)."
+        },
+        "contentHashSha256": {
+          "type": "string",
+          "description": "SHA-256 tamper-evident digest computed over archived payload fields."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation timestamp written by clients via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last modification timestamp written by clients via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "senderName",
+        "senderHandle",
+        "senderTelegramId",
+        "chatTitle",
+        "messageBody",
+        "originalTimestampMillis",
+        "category",
+        "sourceType",
+        "evidenceNotes",
+        "contentHashSha256",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CloudChatFolder": {
+      "title": "CloudChatFolder",
+      "description": "Cloud-synced NEXAGRAM chat folder tab configuration.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "name": {
+          "type": "string",
+          "description": "Folder display label (1 to 40 characters)."
+        },
+        "filterType": {
+          "type": "string",
+          "enum": ["ALL", "PRIVATE", "GROUPS", "CHANNELS", "CUSTOM"],
+          "description": "Folder conversation filter type."
+        },
+        "sortOrder": {
+          "type": "integer",
+          "description": "Display ordering index (0 to 1000)."
+        },
+        "systemDefault": {
+          "type": "boolean",
+          "description": "Whether this folder is a built-in default tab."
+        },
+        "includeMuted": {
+          "type": "boolean",
+          "description": "Whether muted conversations are shown in this folder."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation timestamp written by clients via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last modification timestamp written by clients via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "name",
+        "filterType",
+        "sortOrder",
+        "systemDefault",
+        "includeMuted",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CloudPreferences": {
+      "title": "CloudPreferences",
+      "description": "Cloud-synced NEXAGRAM appearance, voice preset, and privacy configuration backup.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "themeMode": {
+          "type": "string",
+          "description": "Selected theme mode enum name."
+        },
+        "fontProfile": {
+          "type": "string",
+          "description": "Selected typography profile enum name."
+        },
+        "fontSizeScale": {
+          "type": "string",
+          "description": "Selected font size scale enum name."
+        },
+        "chatBubbleStyle": {
+          "type": "string",
+          "description": "Selected chat bubble corner style enum name."
+        },
+        "chatBackgroundPreset": {
+          "type": "string",
+          "description": "Selected chat background preset enum name."
+        },
+        "chatListDensity": {
+          "type": "string",
+          "description": "Selected chat list density enum name."
+        },
+        "navigationAppearance": {
+          "type": "string",
+          "description": "Selected navigation bar appearance enum name."
+        },
+        "voiceEffectMode": {
+          "type": "string",
+          "description": "Selected PCM voice DSP preset enum name."
+        },
+        "ghostHoldReadReceipts": {
+          "type": "boolean",
+          "description": "Whether read receipts are held locally."
+        },
+        "ghostSuppressTyping": {
+          "type": "boolean",
+          "description": "Whether outgoing typing indicators are suppressed."
+        },
+        "ghostSuppressOnline": {
+          "type": "boolean",
+          "description": "Whether online presence updates are suppressed."
+        },
+        "ghostAutoArchiveBeforeDelete": {
+          "type": "boolean",
+          "description": "Whether eligible messages are archived locally before remote deletion."
+        },
+        "screenSecurityEnabled": {
+          "type": "boolean",
+          "description": "Whether Android FLAG_SECURE screenshot protection is enabled."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation timestamp written by clients via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last modification timestamp written by clients via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "themeMode",
+        "fontProfile",
+        "fontSizeScale",
+        "chatBubbleStyle",
+        "chatBackgroundPreset",
+        "chatListDensity",
+        "navigationAppearance",
+        "voiceEffectMode",
+        "ghostHoldReadReceipts",
+        "ghostSuppressTyping",
+        "ghostSuppressOnline",
+        "ghostAutoArchiveBeforeDelete",
+        "screenSecurityEnabled",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Per-user NEXAGRAM cloud sync profile document."
+    },
+    "/users/{userId}/vaultItems/{itemId}": {
+      "schema": { "$ref": "#/entities/CloudVaultItem" },
+      "description": "Per-user cloud-backed Message Vault archive entries."
+    },
+    "/users/{userId}/chatFolders/{folderId}": {
+      "schema": { "$ref": "#/entities/CloudChatFolder" },
+      "description": "Per-user cloud-backed chat folder definitions."
+    },
+    "/users/{userId}/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/CloudPreferences" },
+      "description": "Per-user cloud-backed NEXAGRAM appearance and privacy preferences (document ID: preferences)."
+    }
+  }
+}

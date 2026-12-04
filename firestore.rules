@@ -1,0 +1,246 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Hardened Primitive Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    // --- Entity Validation Blueprints ---
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.userId == request.auth.uid &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             (!('email' in data) || data.email == null || (data.email is string && data.email.size() <= 200)) &&
+             (!('photoUrl' in data) || data.photoUrl == null || (data.photoUrl is string && data.photoUrl.size() <= 500));
+    }
+
+    function isValidCloudVaultItem(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.userId == request.auth.uid &&
+             data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 120 &&
+             data.senderHandle is string && data.senderHandle.size() <= 80 &&
+             data.senderTelegramId is string && data.senderTelegramId.size() <= 64 &&
+             data.chatTitle is string && data.chatTitle.size() >= 1 && data.chatTitle.size() <= 150 &&
+             data.messageBody is string && data.messageBody.size() >= 1 && data.messageBody.size() <= 8000 &&
+             data.originalTimestampMillis is int && data.originalTimestampMillis >= 0 && data.originalTimestampMillis <= 9999999999999 &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 40 &&
+             data.category in ['SCAM_EVIDENCE', 'IMPERSONATION', 'IMPORTANT', 'RECEIPT', 'GENERAL'] &&
+             data.sourceType is string && data.sourceType.size() >= 1 && data.sourceType.size() <= 40 &&
+             data.sourceType in ['PRIVATE_CHAT', 'GROUP', 'CHANNEL', 'MANUAL_CAPTURE'] &&
+             data.evidenceNotes is string && data.evidenceNotes.size() <= 2000 &&
+             data.contentHashSha256 is string && data.contentHashSha256.size() >= 1 && data.contentHashSha256.size() <= 128;
+    }
+
+    function isValidCloudChatFolder(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.userId == request.auth.uid &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 40 &&
+             data.filterType is string && data.filterType.size() >= 1 && data.filterType.size() <= 20 &&
+             data.filterType in ['ALL', 'PRIVATE', 'GROUPS', 'CHANNELS', 'CUSTOM'] &&
+             data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 1000 &&
+             data.systemDefault is bool &&
+             data.includeMuted is bool;
+    }
+
+    function isValidCloudPreferences(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.userId == request.auth.uid &&
+             data.themeMode is string && data.themeMode.size() >= 1 && data.themeMode.size() <= 40 &&
+             data.fontProfile is string && data.fontProfile.size() >= 1 && data.fontProfile.size() <= 40 &&
+             data.fontSizeScale is string && data.fontSizeScale.size() >= 1 && data.fontSizeScale.size() <= 40 &&
+             data.chatBubbleStyle is string && data.chatBubbleStyle.size() >= 1 && data.chatBubbleStyle.size() <= 40 &&
+             data.chatBackgroundPreset is string && data.chatBackgroundPreset.size() >= 1 && data.chatBackgroundPreset.size() <= 40 &&
+             data.chatListDensity is string && data.chatListDensity.size() >= 1 && data.chatListDensity.size() <= 40 &&
+             data.navigationAppearance is string && data.navigationAppearance.size() >= 1 && data.navigationAppearance.size() <= 40 &&
+             data.voiceEffectMode is string && data.voiceEffectMode.size() >= 1 && data.voiceEffectMode.size() <= 40 &&
+             data.ghostHoldReadReceipts is bool &&
+             data.ghostSuppressTyping is bool &&
+             data.ghostSuppressOnline is bool &&
+             data.ghostAutoArchiveBeforeDelete is bool &&
+             data.screenSecurityEnabled is bool;
+    }
+
+    // --- Collection Rules ---
+
+    // User profile (PII strictly isolated to owner; listing all users forbidden)
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'email', 'photoUrl', 'createdAt', 'updatedAt']) &&
+                       isValidTimestamp(incoming().createdAt) &&
+                       isValidTimestamp(incoming().updatedAt);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidTimestamp(incoming().updatedAt) &&
+                       (
+                         // Action: Update profile metadata
+                         incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'photoUrl', 'updatedAt'])
+                       );
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      // Cloud-backed Message Vault items
+      match /vaultItems/{itemId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(itemId);
+        allow list: if isOwner(userId) && isValidId(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(itemId) &&
+                         isValidCloudVaultItem(incoming()) &&
+                         incoming().keys().hasAll([
+                           'userId', 'senderName', 'senderHandle', 'senderTelegramId',
+                           'chatTitle', 'messageBody', 'originalTimestampMillis',
+                           'category', 'sourceType', 'evidenceNotes', 'contentHashSha256',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'senderName', 'senderHandle', 'senderTelegramId',
+                           'chatTitle', 'messageBody', 'originalTimestampMillis',
+                           'category', 'sourceType', 'evidenceNotes', 'contentHashSha256',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         isValidTimestamp(incoming().updatedAt);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(itemId) &&
+                         isValidCloudVaultItem(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().contentHashSha256 == existing().contentHashSha256 &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         (
+                           // Action: Update vault item annotation or category
+                           incoming().diff(existing()).affectedKeys().hasOnly(['evidenceNotes', 'category', 'updatedAt'])
+                         );
+
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(itemId);
+      }
+
+      // Cloud-backed Chat Folders
+      match /chatFolders/{folderId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(folderId);
+        allow list: if isOwner(userId) && isValidId(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(folderId) &&
+                         isValidCloudChatFolder(incoming()) &&
+                         incoming().keys().hasAll([
+                           'userId', 'name', 'filterType', 'sortOrder',
+                           'systemDefault', 'includeMuted', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'name', 'filterType', 'sortOrder',
+                           'systemDefault', 'includeMuted', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         isValidTimestamp(incoming().updatedAt);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(folderId) &&
+                         isValidCloudChatFolder(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         (
+                           // Action: Update chat folder settings
+                           incoming().diff(existing()).affectedKeys().hasOnly(['name', 'filterType', 'sortOrder', 'includeMuted', 'updatedAt'])
+                         );
+
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(folderId);
+      }
+
+      // Cloud-backed NEXAGRAM Appearance & Privacy Preferences (document ID: 'preferences')
+      match /settings/{settingId} {
+        allow get: if isOwner(userId) && isValidId(userId) && settingId == 'preferences';
+        allow list: if isOwner(userId) && isValidId(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         settingId == 'preferences' &&
+                         isValidCloudPreferences(incoming()) &&
+                         incoming().keys().hasAll([
+                           'userId', 'themeMode', 'fontProfile', 'fontSizeScale',
+                           'chatBubbleStyle', 'chatBackgroundPreset', 'chatListDensity',
+                           'navigationAppearance', 'voiceEffectMode',
+                           'ghostHoldReadReceipts', 'ghostSuppressTyping', 'ghostSuppressOnline',
+                           'ghostAutoArchiveBeforeDelete', 'screenSecurityEnabled',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'themeMode', 'fontProfile', 'fontSizeScale',
+                           'chatBubbleStyle', 'chatBackgroundPreset', 'chatListDensity',
+                           'navigationAppearance', 'voiceEffectMode',
+                           'ghostHoldReadReceipts', 'ghostSuppressTyping', 'ghostSuppressOnline',
+                           'ghostAutoArchiveBeforeDelete', 'screenSecurityEnabled',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         isValidTimestamp(incoming().updatedAt);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         settingId == 'preferences' &&
+                         isValidCloudPreferences(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         (
+                           // Action: Sync updated appearance & privacy preferences
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'themeMode', 'fontProfile', 'fontSizeScale',
+                             'chatBubbleStyle', 'chatBackgroundPreset', 'chatListDensity',
+                             'navigationAppearance', 'voiceEffectMode',
+                             'ghostHoldReadReceipts', 'ghostSuppressTyping', 'ghostSuppressOnline',
+                             'ghostAutoArchiveBeforeDelete', 'screenSecurityEnabled',
+                             'updatedAt'
+                           ])
+                         );
+
+        allow delete: if isOwner(userId) && isValidId(userId) && settingId == 'preferences';
+      }
+    }
+  }
+}
